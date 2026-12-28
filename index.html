@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow, noarchive">
+<meta name="referrer" content="no-referrer">
+<title>Clipping</title>
+<style>body { font: 1.4rem/1.5 system-ui, sans-serif; max-width: 34rem; margin: 4rem auto; padding: 0 1.25rem; color: #12181f; background: #fff; }</style>
+</head>
+<body>
+<p id="aviso" role="status">Abrindo a página...</p>
+<script>
+(async () => {
+  const aviso = document.getElementById("aviso"), NOME = "clipping-chave";
+  const doLink = /^#([A-Za-z0-9_-]{43})$/.exec(location.hash);
+  let guardada = null;
+  try { guardada = localStorage.getItem(NOME); } catch {}
+  const chave = doLink ? doLink[1] : guardada;
+  if (!chave) { aviso.textContent = "Para abrir, use o link completo que você recebeu por e-mail."; return; }
+  let html;
+  try {
+    const r = await fetch("dados.bin", { cache: "no-cache" });
+    if (!r.ok) throw new Error("rede");
+    const dados = new Uint8Array(await r.arrayBuffer());
+    const bruta = Uint8Array.from(atob(chave.replace(/-/g, "+").replace(/_/g, "/") + "="), c => c.charCodeAt(0));
+    const k = await crypto.subtle.importKey("raw", bruta, "AES-GCM", false, ["decrypt"]);
+    html = new TextDecoder().decode(await crypto.subtle.decrypt({ name: "AES-GCM", iv: dados.slice(0, 12) }, k, dados.slice(12)));
+  } catch (e) {
+    aviso.textContent = e.name === "OperationError" ? "Este link não vale mais. Use o link do e-mail mais recente."
+      : "Não foi possível carregar a página. Confira a internet e tente de novo.";
+    return;
+  }
+  // Guarda a chave: os links do índice trocam o # do endereço, e recarregar a página não pode perder o acesso.
+  try { localStorage.setItem(NOME, chave); } catch {}
+  document.open(); document.write(html); document.close();
+})();
+</script>
+</body>
+</html>
